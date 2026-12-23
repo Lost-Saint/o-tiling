@@ -545,5 +545,10 @@
             <summary>Internal: JSON record of cleared system keybindings, for restore after reboot. Do not edit.</summary>
         </key>
 
+        <key type="as" name="overridden-mutter-keys">
+            <default>[]</default>
+            <summary>Internal: mutter settings the extension turned off, for restore on disable, even after a logout. Do not edit.</summary>
+        </key>
+
     </schema>
 </schemalist>

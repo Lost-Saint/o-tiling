@@ -65,7 +65,8 @@ const ACTIVE_HINT_BORDER_RADIUS = 'active-hint-border-radius';
 const ACTIVE_HINT_BORDER_WIDTH = 'active-hint-border-width';
 const STACKING_WITH_MOUSE = 'stacking-with-mouse';
 const COLUMN_SIZE = 'column-size';
-const EDGE_TILING = 'edge-tiling';
+export const EDGE_TILING = 'edge-tiling';
+export const FOCUS_CHANGE_ON_POINTER_REST = 'focus-change-on-pointer-rest';
 const GAP_INNER = 'gap-inner';
 const GAP_OUTER = 'gap-outer';
 const ROW_SIZE = 'row-size';
@@ -80,6 +81,7 @@ const DEFAULT_RGBA_COLOR = 'rgba(53, 132, 228, 1)'; // Aura Blue
 const LOG_LEVEL = 'log-level';
 const CLEARED_SYSTEM_BINDINGS = 'cleared-system-bindings';
 const DISABLED_WORKSPACES = 'disabled-workspaces';
+const OVERRIDDEN_MUTTER_KEYS = 'overridden-mutter-keys';
 const SHOW_SKIPTASKBAR = 'show-skip-taskbar';
 const MOUSE_CURSOR_FOLLOWS_ACTIVE_WINDOW = 'mouse-cursor-follows-active-window';
 const MOUSE_CURSOR_FOCUS_LOCATION = 'mouse-cursor-focus-location';
@@ -232,10 +234,6 @@ export class ExtensionSettings {
 
     workspaces_only_on_primary(): boolean {
         return this.mutter ? this.mutter.get_boolean('workspaces-only-on-primary') : false;
-    }
-
-    focus_change_on_pointer_rest(): boolean {
-        return this.mutter ? this.mutter.get_boolean('focus-change-on-pointer-rest') : false;
     }
 
 
@@ -432,12 +430,24 @@ export class ExtensionSettings {
         this.ext.set_uint(COLUMN_SIZE, size);
     }
 
-    set_edge_tiling(enable: boolean) {
-        this.mutter?.set_boolean(EDGE_TILING, enable);
+    /** Turns a mutter setting off. Persisted because logout skips disable(), so the original value would be lost. */
+    override_mutter(key: string) {
+        if (!this.mutter?.get_boolean(key)) return;
+
+        const overridden = this.ext.get_strv(OVERRIDDEN_MUTTER_KEYS);
+        if (!overridden.includes(key)) {
+            this.ext.set_strv(OVERRIDDEN_MUTTER_KEYS, [...overridden, key]);
+        }
+        this.mutter.set_boolean(key, false);
     }
 
-    set_focus_change_on_pointer_rest(enable: boolean) {
-        this.mutter?.set_boolean('focus-change-on-pointer-rest', enable);
+    /** Turns a mutter setting back on, if override_mutter() turned it off. */
+    restore_mutter(key: string) {
+        const overridden = this.ext.get_strv(OVERRIDDEN_MUTTER_KEYS);
+        if (!this.mutter || !overridden.includes(key)) return;
+
+        this.mutter.set_boolean(key, true);
+        this.ext.set_strv(OVERRIDDEN_MUTTER_KEYS, overridden.filter((k) => k !== key));
     }
 
 

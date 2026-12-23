@@ -748,7 +748,8 @@ export default class OTilingPreferences extends ExtensionPreferences {
         resetRow.add_suffix(resetButton);
 
         resetButton.connect('clicked', () => {
-            const keys = settings.list_keys();
+            // Still needed to restore the mutter settings on disable
+            const keys = settings.list_keys().filter(key => key !== 'overridden-mutter-keys');
             keys.forEach(key => settings.reset(key));
 
             // Manual overrides from original indicator logic

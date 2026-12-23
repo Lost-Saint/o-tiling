@@ -200,6 +200,7 @@ export class Ext extends Ecs.System<ExtEvent> {
     private signals: Map<GObject.Object, Array<SignalID>> = new Map(); // Record of misc. global objects and their attached signals
 
     private workspace_signals: Map<any, Array<SignalID>> = new Map(); // Signals specifically attached to workspaces, for easy cleanup
+    private workspace_moves: Map<number, number> = new Map(); // Old to new workspace indices, until the removed/reordered signal that follows
 
     private size_requests: Map<GObject.Object, SignalID> = new Map();
 
@@ -252,7 +253,6 @@ export class Ext extends Ecs.System<ExtEvent> {
     _indicator_updating: boolean = false;
     _bordered_entity: Entity | null = null;
     private _border_cleanup_pending: boolean = false;
-    private _original_focus_change_on_pointer_rest: boolean | null = null;
     private _destroyed: boolean = false;
     private _startup_complete_id: number = 0;
     private _osk_paused_entity: Entity | null = null;
@@ -280,17 +280,11 @@ export class Ext extends Ecs.System<ExtEvent> {
         this.load_disabled_workspaces();
 
         // Prevent GNOME Shell Wayland crashes inside focus_on_pointer_rest_callback
-        this._original_focus_change_on_pointer_rest = null;
         if (utils.is_wayland() && this.settings.mutter) {
             try {
                 const keys = this.settings.mutter.list_keys();
-                if (keys.includes('focus-change-on-pointer-rest')) {
-                    const original = this.settings.focus_change_on_pointer_rest();
-                    if (original) {
-                        this._original_focus_change_on_pointer_rest = true;
-                        this.settings.set_focus_change_on_pointer_rest(false);
-                        log.info('Auto-disabled Mutter focus-change-on-pointer-rest to prevent Wayland compositor crashes');
-                    }
+                if (keys.includes(Settings.FOCUS_CHANGE_ON_POINTER_REST)) {
+                    this.settings.override_mutter(Settings.FOCUS_CHANGE_ON_POINTER_REST);
                 }
             } catch (e) {
                 log.error(`Failed to handle focus-change-on-pointer-rest: ${e}`);
@@ -544,15 +538,8 @@ export class Ext extends Ecs.System<ExtEvent> {
         this.executor.stop();
         this._destroyed = true;
 
-        if (this._original_focus_change_on_pointer_rest !== null && this.settings.mutter) {
-            try {
-                this.settings.set_focus_change_on_pointer_rest(this._original_focus_change_on_pointer_rest);
-                log.info('Restored Mutter focus-change-on-pointer-rest setting');
-            } catch (e) {
-                log.error(`Failed to restore focus-change-on-pointer-rest: ${e}`);
-            }
-            this._original_focus_change_on_pointer_rest = null;
-        }
+        this.settings.restore_mutter(Settings.EDGE_TILING);
+        this.settings.restore_mutter(Settings.FOCUS_CHANGE_ON_POINTER_REST);
 
 
         for (const key of Object.keys(this._timeouts)) {
@@ -2431,19 +2418,19 @@ export class Ext extends Ecs.System<ExtEvent> {
 
     private _on_workspaces_reordered() {
         this.workspace_active.clear();
+        this.disabled_workspaces = new Set(
+            [...this.disabled_workspaces].map((ws) => this.workspace_moves.get(ws) ?? ws),
+        );
+        this.workspace_moves.clear();
         if (this.auto_tiler) {
             this.auto_tile_off(false);
             this.auto_tile_on(false);
         }
     }
 
-    on_workspace_added(workspace: any) {
+    on_workspace_added(number: number) {
         this.ignore_display_update = true;
-        const index = typeof workspace === 'number' ? workspace : workspace.index();
-
-        if (typeof workspace !== 'number') {
-            this.setup_workspace_signals(workspace);
-        }
+        this.setup_workspace_signals(wom.get_workspace_by_index(number));
     }
 
     setup_workspace_signals(ws: any) {
@@ -2451,7 +2438,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         this.connect_workspace(ws, 'notify::workspace-index', () => {
             if (ws !== null) {
                 const new_index = ws.index();
-                this.on_workspace_index_changed(index, new_index);
+                this.workspace_moves.set(index, new_index);
                 index = new_index;
             }
         });
@@ -2477,13 +2464,6 @@ export class Ext extends Ecs.System<ExtEvent> {
                 this.size_signals_unblock(win);
             }
         }
-    }
-
-    on_workspace_index_changed(prev: number, next: number) {
-        this.on_workspace_modify(
-            (current) => current == prev,
-            (_) => next,
-        );
     }
 
     on_workspace_modify(
@@ -2572,6 +2552,7 @@ export class Ext extends Ecs.System<ExtEvent> {
     }
 
     on_workspace_removed(number: number) {
+        this.workspace_moves.clear();
         this.disabled_workspaces.delete(number);
 
         // Disconnect all signals for the removed workspace
@@ -3065,7 +3046,7 @@ export class Ext extends Ecs.System<ExtEvent> {
 
         // 1. Stop auto-tiling
         if (this.auto_tiler) {
-            this.settings.set_edge_tiling(true);
+            this.settings.restore_mutter(Settings.EDGE_TILING);
             this.auto_tiler.destroy(this);
             this.auto_tiler = null;
         }
@@ -3189,7 +3170,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         if (this.settings.tile_by_default()) {
             this.auto_tile_on(false); // false = do not re-save setting
         } else {
-            this.settings.set_edge_tiling(true);
+            this.settings.restore_mutter(Settings.EDGE_TILING);
             if (this.settings.active_hint()) {
                 this.show_border_on_focused();
             }
@@ -3240,7 +3221,7 @@ export class Ext extends Ecs.System<ExtEvent> {
     }
 
     auto_tile_off(save_setting: boolean = true) {
-        this.settings.set_edge_tiling(true);
+        this.settings.restore_mutter(Settings.EDGE_TILING);
         this.hide_all_borders();
 
         if (this.auto_tiler) {
@@ -3406,7 +3387,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         // Do not auto-tile if the extension is soft-disabled
         if (this._ext_soft_disabled) return;
 
-        this.settings.set_edge_tiling(false);
+        this.settings.override_mutter(Settings.EDGE_TILING);
         this.hide_all_borders();
 
         if (indicator) {
@@ -4102,10 +4083,7 @@ export default class OTilingExtension extends Extension {
             indicator = null;
         }
 
-        if (workspace_number_indicator) {
-            workspace_number_indicator.destroy();
-            workspace_number_indicator = null;
-        }
+        if (workspace_number_indicator) _toggle_workspace_number_indicator(false);
 
         if (quick_settings_indicator) {
             quick_settings_indicator.destroy();
