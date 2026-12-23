@@ -422,7 +422,7 @@ export class Ext extends Ecs.System<ExtEvent> {
         this._settings_signal_ids.push([this.settings.ext, id_ws_anim]);
 
         const id_win_anim = this.settings.ext.connect('changed::window-animation-style', () => {
-            this.toggle_window_animation(this.settings.window_animation_style() as WindowAnimationStyle);
+            this.toggle_window_animation(this.settings.window_animation_style() as WindowAnimationStyle, false);
         });
         this._settings_signal_ids.push([this.settings.ext, id_win_anim]);
 
@@ -3110,6 +3110,8 @@ export class Ext extends Ecs.System<ExtEvent> {
             this.overview_layout_manager = null;
         }
 
+        this.window_animation_handler.disable();
+
         // 9. Final UI cleanup
         this.hide_all_borders();
         if (this.button) {
@@ -3165,6 +3167,8 @@ export class Ext extends Ecs.System<ExtEvent> {
             this.overview_layout_manager = new OverviewLayoutManager(this);
             this.overview_layout_manager.enable();
         }
+
+        this.window_animation_handler.enable();
 
         // 4. Restore auto-tiling if user had it enabled
         if (this.settings.tile_by_default()) {
@@ -3300,7 +3304,9 @@ export class Ext extends Ecs.System<ExtEvent> {
     }
 
     toggle_window_animation(style: WindowAnimationStyle, save: boolean = true) {
+        this.window_animation_handler.disable();
         this.window_animation_handler.setStyle(style);
+        if (!this._ext_soft_disabled) this.window_animation_handler.enable();
 
         if (save) {
             this.settings.set_window_animation_style(style);
