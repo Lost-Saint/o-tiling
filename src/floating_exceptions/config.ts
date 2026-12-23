@@ -53,6 +53,9 @@ export const DEFAULT_FLOAT_RULES: Array<FloatRule> = [
     { class: 'Google-chrome', title: 'Picture.in.picture' },
     { class: 'Chromium', title: 'Picture.in.picture' },
     { class: 'Vivaldi-stable', title: 'Picture.in.picture' },
+    // On Wayland, Chromium's Picture-in-Picture window has an empty class
+    { title: '^Picture.in.picture$' },
+    { class: '^ardia-little$' },
     { class: 'gnome-screenshot' },
     { class: 'ibus-.*' },
     { class: 'jetbrains-toolbox' },

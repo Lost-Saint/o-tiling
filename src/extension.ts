@@ -3944,10 +3944,10 @@ export class Ext extends Ecs.System<ExtEvent> {
 
     is_floating(window: Window.ShellWindow): boolean {
         let shall_float: boolean = false;
-        const wm_class = window.meta.get_wm_class();
+        const wm_class = window.meta.get_wm_class() ?? '';
         const wm_title = window.meta.get_title();
 
-        if (wm_class && wm_title) {
+        if (wm_title) {
             shall_float = this.conf.window_shall_float(wm_class, wm_title);
         }
 
