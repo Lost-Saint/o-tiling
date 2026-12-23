@@ -1,5 +1,6 @@
 import type { Ext } from '../extension.js';
 import type { Entity } from '../core/ecs.js';
+import type { ShellWindow } from '../window/window.js';
 import { Fork } from './fork.js';
 import * as Node from './node.js';
 import { Rectangle } from '../utils/rectangle.js';
@@ -12,13 +13,18 @@ export enum PresetType {
     SPIRAL = 'spiral',
 }
 
+/** Windows tiled in the tree that a preset would rearrange */
+export function preset_windows(ext: Ext, workspace: number, monitor: number): Array<ShellWindow> {
+    return Array.from(ext.windows.values()).filter((w) => {
+        const fork = ext.auto_tiler?.get_parent_fork(w.entity);
+        return fork?.workspace === workspace && fork.monitor === monitor;
+    });
+}
+
 export function apply_preset(ext: Ext, preset: PresetType, workspace: number, monitor: number) {
     if (!ext.auto_tiler) return;
 
-    // Get all windows currently tiled on this workspace
-    const ws_windows = Array.from(ext.windows.values()).filter(
-        w => w.known_workspace === workspace && ext.auto_tiler!.attached.contains(w.entity)
-    );
+    const ws_windows = preset_windows(ext, workspace, monitor);
 
     if (ws_windows.length < 2) return;
 
@@ -108,27 +114,29 @@ function build_topology(
         return [entity, fork];
     }
 
-    if (preset === PresetType.COLUMNS) {
-        // Split HORIZONTAL recursively
-        const left = Node.Node.window(entities[0]);
-        const sub_area = area.clone();
-        sub_area.width = (area.width * (entities.length - 1)) / entities.length;
-        const [right_entity, _fork] = build_topology(forest, preset, entities.slice(1), sub_area, workspace, monitor);
-        const right = Node.Node.fork(right_entity);
-        const [entity, fork] = forest.create_fork(left, right, area.clone(), workspace, monitor);
-        fork.set_orientation(Lib.Orientation.HORIZONTAL);
-        return [entity, fork];
-    }
+    if (preset === PresetType.COLUMNS || preset === PresetType.STACKED) {
+        // Split in halves recursively, so that every window gets an equal share
+        const half = Math.floor(entities.length / 2);
+        const ratio = half / entities.length;
+        const area_l = area.clone();
+        const area_r = area.clone();
+        if (preset === PresetType.COLUMNS) {
+            area_l.width = area.width * ratio;
+            area_r.width = area.width - area_l.width;
+        } else {
+            area_l.height = area.height * ratio;
+            area_r.height = area.height - area_l.height;
+        }
 
-    if (preset === PresetType.STACKED) {
-        // Split VERTICAL recursively
-        const left = Node.Node.window(entities[0]);
-        const sub_area = area.clone();
-        sub_area.height = (area.height * (entities.length - 1)) / entities.length;
-        const [right_entity, _fork] = build_topology(forest, preset, entities.slice(1), sub_area, workspace, monitor);
-        const right = Node.Node.fork(right_entity);
+        const left = half === 1
+            ? Node.Node.window(entities[0])
+            : Node.Node.fork(build_topology(forest, preset, entities.slice(0, half), area_l, workspace, monitor)[0]);
+        const right = Node.Node.fork(build_topology(forest, preset, entities.slice(half), area_r, workspace, monitor)[0]);
         const [entity, fork] = forest.create_fork(left, right, area.clone(), workspace, monitor);
-        fork.set_orientation(Lib.Orientation.VERTICAL);
+        fork.set_orientation(preset === PresetType.COLUMNS ? Lib.Orientation.HORIZONTAL : Lib.Orientation.VERTICAL);
+        fork.orientation_changed = false; // The ratio below is already for the new orientation
+        fork.set_ratio(ratio * fork.length());
+        fork.prev_ratio = ratio;
         return [entity, fork];
     }
 

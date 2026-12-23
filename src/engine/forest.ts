@@ -150,9 +150,10 @@ export class Forest extends Ecs.World {
                     fork.workspace,
                     fork.monitor,
                 )[0];
+                this.reassign_sibling(fork.left, new_fork);
+                this.reassign_sibling(fork.right, new_fork);
                 fork.right = Node.Node.fork(new_fork);
                 this.parents.insert(new_fork, fork.entity);
-                this.on_attach(new_fork, window);
             } else {
                 this.on_attach(fork.entity, window);
                 fork.right = fork.left;
@@ -168,9 +169,10 @@ export class Forest extends Ecs.World {
                     fork.workspace,
                     fork.monitor,
                 )[0];
+                this.reassign_sibling(fork.left, new_fork);
+                this.reassign_sibling(fork.right, new_fork);
                 fork.left = Node.Node.fork(new_fork);
                 this.parents.insert(new_fork, fork.entity);
-                this.on_attach(new_fork, window);
             } else {
                 this.on_attach(fork.entity, window);
             }
@@ -844,7 +846,7 @@ export class Forest extends Ecs.World {
         if (child.is_horizontal()) {
             length = is_left ? crect.x + crect.width - child.area.x : crect.x - child.area.x;
         } else {
-            length = is_left ? crect.y + crect.height - child.area.y : child.area.height - crect.height;
+            length = is_left ? crect.y + crect.height - child.area.y : crect.y - child.area.y;
         }
 
         child.set_ratio(length);
@@ -977,7 +979,11 @@ function move_window(ext: Ext, window: ShellWindow, rect: Rectangle, on_complete
         return;
     }
 
-    if (window.rect().eq(rect)) return;
+    if (window.rect().eq(rect)) {
+        // Drop any queued move to an outdated position
+        ext.movements.remove(window.entity);
+        return;
+    }
 
     ext.size_signals_block(window);
     window.move(ext, rect, () => {

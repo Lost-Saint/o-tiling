@@ -102,13 +102,6 @@ export class AutoTiler {
             rect.height -= ext.gap_outer + ext.gap_top;
         }
 
-        if (fork.left.inner.kind === 2) {
-            const win = ext.windows.get(fork.left.inner.entity);
-            if (win) {
-                win.smart_gapped = fork.smart_gapped;
-            }
-        }
-
         fork.area = fork.set_area(rect.clone());
         fork.length_left = Math.round(fork.prev_ratio * fork.length());
         this.tile(ext, fork, fork.area);
@@ -128,7 +121,6 @@ export class AutoTiler {
         const [entity, fork] = this.forest.create_toplevel(win.entity, rect.clone(), workspace_id);
         this.forest.on_attach(entity, win.entity);
         fork.smart_gapped = smart_gaps;
-        win.smart_gapped = smart_gaps;
 
         this.tile(ext, fork, rect);
     }
@@ -379,7 +371,7 @@ export class AutoTiler {
 
         if (via_overview) {
             this.detach_window(ext, win.entity);
-            attach_mon();
+            if (ext.is_workspace_tiled(workspace)) attach_mon();
             return;
         }
 

@@ -306,6 +306,7 @@ export class Fork {
                             const stack = ext.auto_tiler.forest.stacks.get(child.inner.idx);
                             if (stack) {
                                 stack.workspace = workspace;
+                                stack.monitor = monitor;
                             }
 
                             const window = ext.windows.get(entity);

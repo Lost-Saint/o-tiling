@@ -150,7 +150,6 @@ export class ShellWindow {
     reassignment: boolean = false;
 
     // True if this window is currently smart-gapped
-    smart_gapped: boolean = false;
 
     border: null | St.Bin = new St.Bin({
         style_class: 'o-tiling-active-hint o-tiling-border-normal',
@@ -556,7 +555,7 @@ export class ShellWindow {
                 !this.meta.is_fullscreen() &&
                 (!this.is_maximized() || this.is_snap_edge()) &&
                 !this.meta.minimized &&
-                !this.smart_gapped;
+                !this.is_smart_gapped();
 
             if (permitted()) {
                 this.restack();
@@ -629,7 +628,7 @@ export class ShellWindow {
             if (this.border && this.actor_exists() && this.ext.focus_window() === this &&
                 !this.meta.is_fullscreen() &&
                 (!this.is_maximized() || this.is_snap_edge()) &&
-                !this.smart_gapped) {
+                !this.is_smart_gapped()) {
                 this.show_border();
             }
             return GLib.SOURCE_REMOVE;
@@ -870,10 +869,14 @@ export class ShellWindow {
         }
     }
 
+    private is_smart_gapped(): boolean {
+        return this.ext.auto_tiler?.get_parent_fork(this.entity)?.smart_gapped ?? false;
+    }
+
     private wm_class_changed() {
         if (this.is_tilable(this.ext)) {
             this.ext.connect_window(this);
-            if (!this.meta.minimized) {
+            if (!this.meta.minimized && this.ext.is_workspace_tiled(this.workspace_id())) {
                 this.ext.auto_tiler?.auto_tile(this.ext, this);
             }
         }

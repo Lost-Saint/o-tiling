@@ -23,7 +23,7 @@ import GLib from 'gi://GLib';
 
 import { get_current_path } from '../utils/paths.js';
 import { isGnome50 } from './workspace_switcher_style.js';
-import { apply_preset, PresetType } from '../engine/presets.js';
+import { apply_preset, preset_windows, PresetType } from '../engine/presets.js';
 
 
 
@@ -171,9 +171,7 @@ export class Indicator {
 
             if (this.presets_item) {
                 if (ext.auto_tiler) {
-                    const workspace_windows = Array.from(ext.windows.values()).filter(
-                        w => w.known_workspace === workspace && ext.auto_tiler!.attached.contains(w.entity)
-                    );
+                    const workspace_windows = preset_windows(ext, ext.should_ignore_workspace(monitor) ? 0 : workspace, monitor);
                     const enabled = workspace_windows.length >= 2 && workspace_windows.length <= 6;
                     this.presets_item.setSensitive(enabled);
                 } else {
@@ -416,7 +414,7 @@ function presets_row(ext: Ext): any {
         btn.connect('clicked', () => {
             const ws = ext.active_workspace();
             const monitor = ext.active_monitor();
-            apply_preset(ext, p.type, ws, monitor);
+            apply_preset(ext, p.type, ext.should_ignore_workspace(monitor) ? 0 : ws, monitor);
         });
         row.add_child(btn);
     }

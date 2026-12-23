@@ -192,8 +192,9 @@ export class World {
 
         if (slot !== undefined) {
             this.free_slots.delete(slot);
-            var entity = this.entities_[slot];
-            entity[1] += 1;
+            // A new array, since the old one may still be referenced as a stale handle
+            var entity = entity_new(slot, this.entities_[slot][1] + 1);
+            this.entities_[slot] = entity;
         } else {
             var entity = entity_new(this.capacity, 0);
             this.entities_.push(entity);
