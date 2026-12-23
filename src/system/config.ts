@@ -32,6 +32,7 @@ export const DEFAULT_FLOAT_RULES: Array<FloatRule> = [
     { title: 'Discord Updater' },
     { class: 'Enpass', title: 'Enpass Assistant' },
     { class: 'o-tiling-exceptions' },
+    { class: 'com.o_tiling.floating_exceptions' },
     { class: 'Gjs', title: 'Settings' },
     { class: 'Gnome-initial-setup' },
     { class: 'Gnome-terminal', title: 'Preferences – General' },
@@ -47,6 +48,14 @@ export const DEFAULT_FLOAT_RULES: Array<FloatRule> = [
     { class: 'TelegramDesktop', title: 'Media viewer' },
     { class: 'Zotero', title: 'Quick Format Citation' },
     { class: 'firefox', title: '^(?!.*Mozilla Firefox).*$' },
+    // Gecko forks inherit Firefox's PIP behavior (title != normal window title), Chromium always titles it "Picture in picture"
+    { class: '^zen', title: '^(?!.*Zen Browser).*$' },
+    { class: 'librewolf', title: '^(?!.*LibreWolf).*$' },
+    { class: 'Brave-browser', title: 'Picture.in.picture' },
+    { class: 'Microsoft-edge', title: 'Picture.in.picture' },
+    { class: 'Google-chrome', title: 'Picture.in.picture' },
+    { class: 'Chromium', title: 'Picture.in.picture' },
+    { class: 'Vivaldi-stable', title: 'Picture.in.picture' },
     { class: 'gnome-screenshot' },
     { class: 'ibus-.*' },
     { class: 'jetbrains-toolbox' },
@@ -90,6 +99,11 @@ interface CompiledRule {
     disabled?: boolean;
 }
 
+/** Rules are regular expressions. Dots are left alone, since they match themselves and are common in app IDs. */
+function escape_regex(text: string): string {
+    return text.replace(/[*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function compile_rules(rules: Array<FloatRule | WindowRule>): CompiledRule[] {
     return rules.map(rule => ({
         classRe: rule.class ? new RegExp(rule.class, 'i') : null,
@@ -121,6 +135,8 @@ export class Config {
 
     /** Add a floating exception which matches by wm_class */
     add_app_exception(wmclass: string) {
+        wmclass = escape_regex(wmclass);
+
         for (const r of this.float) {
             if (r.class === wmclass && r.title === undefined) return;
         }
@@ -132,6 +148,9 @@ export class Config {
 
     /** Add a floating exception which matches by wm_title */
     add_window_exception(wmclass: string, title: string) {
+        wmclass = escape_regex(wmclass);
+        title = escape_regex(title);
+
         for (const r of this.float) {
             if (r.class === wmclass && r.title === title) return;
         }
