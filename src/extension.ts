@@ -3640,6 +3640,12 @@ export class Ext extends Ecs.System<ExtEvent> {
             new exec.OnceExecutor<Migration, Migration[]>(migrations).start(
                 500,
                 ([fork, new_monitor, workspace, find_workspace]) => {
+                    // The trees were rebuilt since, e.g. by a workspace reorder, so this migration is outdated
+                    if (this.auto_tiler?.forest !== forest) {
+                        mark_for_reassignment(this, fork.entity, false);
+                        return true;
+                    }
+
                     let new_workspace;
 
                     if (find_workspace) {
@@ -3662,12 +3668,12 @@ export class Ext extends Ecs.System<ExtEvent> {
             );
         };
 
-        function mark_for_reassignment(ext: Ext, fork: Ecs.Entity) {
+        function mark_for_reassignment(ext: Ext, fork: Ecs.Entity, reassignment: boolean) {
             for (const win of forest.iter(fork, node.NodeKind.WINDOW)) {
                 if (win.inner.kind === 2) {
                     const entity = win.inner.entity;
                     const window = ext.windows.get(entity);
-                    if (window) window.reassignment = true;
+                    if (window) window.reassignment = reassignment;
                 }
             }
         }
@@ -3726,6 +3732,11 @@ export class Ext extends Ecs.System<ExtEvent> {
             (() => {
                 if (!this.auto_tiler) return;
 
+                if (this.auto_tiler.forest !== forest) {
+                    update_tiling();
+                    return;
+                }
+
                 const toplevels = [];
                 const assigned_monitors = new Set<number>();
 
@@ -3761,7 +3772,7 @@ export class Ext extends Ecs.System<ExtEvent> {
                         }
 
                         if (migration) {
-                            mark_for_reassignment(this, migration[0].entity);
+                            mark_for_reassignment(this, migration[0].entity, true);
                             migrations.push(migration);
                         }
                     }
